@@ -1,5 +1,7 @@
 # repo-todo
 
+[![Testit](https://github.com/elissei/repo-todo/actions/workflows/testit.yml/badge.svg)](https://github.com/elissei/repo-todo/actions/workflows/testit.yml)
+
 Projektikohtainen todo-lista komentoriville. Tehtävät tallentuvat git-repon juureen tiedostoon `.todo.json`, joten jokaisella projektilla on oma listansa, joka kulkee koodin mukana (tai jätetään `.gitignore`en, jos lista on vain omaan käyttöön).
 
 - `todo lisaa` lisää tehtävän, jolle voi antaa prioriteetin ja tageja.
