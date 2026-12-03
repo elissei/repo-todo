@@ -1,21 +1,36 @@
-"""Komentorivikäyttöliittymä: `todo lisaa|lista|valmis|palauta|poista|skannaa|vie`."""
+"""Komentorivikäyttöliittymä: `todo lisaa|lista|muokkaa|valmis|palauta|poista|skannaa|vie`."""
 
 from __future__ import annotations
 
 import argparse
 import sys
+from datetime import date
 from pathlib import Path
 
 from . import __version__
 from .scan import skannaa
-from .store import PRIORITEETIT, TIEDOSTONIMI, Tehtava, TodoVirhe, Varasto, etsi_juuri
+from .store import (
+    PRIORITEETIT,
+    TIEDOSTONIMI,
+    Tehtava,
+    TodoVirhe,
+    Varasto,
+    etsi_juuri,
+    jasenna_paiva,
+)
 
 _PRIO_MERKKI = {"korkea": "!", "normaali": " ", "matala": "·"}
+_PVM_OHJE = "määräpäivä: 2026-12-20, tanaan, huomenna tai +N (päivää)"
 
 
-def _muotoile(t: Tehtava) -> str:
+def _muotoile(t: Tehtava, tanaan: date) -> str:
     ruutu = "[x]" if t.on_valmis else "[ ]"
     osat = [f"{t.id:>3} {ruutu} {_PRIO_MERKKI[t.prioriteetti]} {t.teksti}"]
+    if t.mennessa:
+        if t.on_myohassa(tanaan):
+            osat.append(f"MYÖHÄSSÄ (mennessä {t.mennessa})")
+        else:
+            osat.append(f"(mennessä {t.mennessa})")
     if t.tagit:
         osat.append(" ".join(f"#{tagi}" for tagi in t.tagit))
     if t.lahde:
@@ -23,13 +38,18 @@ def _muotoile(t: Tehtava) -> str:
     return "  ".join(osat)
 
 
-def _markdown(tehtavat: list[Tehtava]) -> str:
+def _markdown(tehtavat: list[Tehtava], tanaan: date) -> str:
     rivit = []
     for t in tehtavat:
         ruutu = "x" if t.on_valmis else " "
         lisa = ""
         if t.prioriteetti == "korkea":
             lisa += " **(korkea)**"
+        if t.mennessa:
+            if t.on_myohassa(tanaan):
+                lisa += f" **myöhässä, mennessä {t.mennessa}**"
+            else:
+                lisa += f" (mennessä {t.mennessa})"
         if t.tagit:
             lisa += " " + " ".join(f"`#{tagi}`" for tagi in t.tagit)
         if t.lahde:
@@ -51,10 +71,22 @@ def rakenna_jasennin() -> argparse.ArgumentParser:
     s.add_argument("teksti", nargs="+")
     s.add_argument("-p", "--prio", choices=PRIORITEETIT, default="normaali")
     s.add_argument("-t", "--tagi", action="append", default=[], help="voi antaa useamman kerran")
+    s.add_argument("--mennessa", metavar="PVM", help=_PVM_OHJE)
 
     s = ali.add_parser("lista", help="näytä avoimet tehtävät")
     s.add_argument("-a", "--kaikki", action="store_true", help="näytä myös valmiit")
     s.add_argument("-t", "--tagi")
+    s.add_argument("--myohassa", action="store_true", help="vain avoimet, joiden määräpäivä on mennyt")
+
+    s = ali.add_parser("muokkaa", help="muuta tehtävän tekstiä, prioriteettia, tageja tai määräpäivää")
+    s.add_argument("id", type=int)
+    s.add_argument("--teksti", nargs="+", help="uusi teksti")
+    s.add_argument("-p", "--prio", choices=PRIORITEETIT, default=None)
+    s.add_argument("-t", "--tagi", action="append", default=[], help="lisää tagi (voi antaa useamman kerran)")
+    s.add_argument("--poista-tagi", action="append", default=[], metavar="TAGI", help="poista tagi (voi antaa useamman kerran)")
+    ryhma = s.add_mutually_exclusive_group()
+    ryhma.add_argument("--mennessa", metavar="PVM", help=_PVM_OHJE)
+    ryhma.add_argument("--ei-maarapaivaa", action="store_true", help="poista määräpäivä")
 
     for nimi, ohje in (("valmis", "merkitse valmiiksi"), ("palauta", "palauta avoimeksi"), ("poista", "poista pysyvästi")):
         s = ali.add_parser(nimi, help=ohje)
@@ -88,7 +120,10 @@ def _tuo(varasto: Varasto, juuri: Path, out) -> None:
     print(f"Löytöjä {len(loydot)}, uusia tehtäviä {uusia}.", file=out)
 
 
-def main(argv: list[str] | None = None, out=None) -> int:
+def main(argv: list[str] | None = None, out=None, tanaan: date | None = None) -> int:
+    """`tanaan` korvaa järjestelmän päivämäärän (testejä varten)."""
+    if tanaan is None:
+        tanaan = date.today()
     if out is None:
         out = sys.stdout
         # Vanha Windows-konsoli ei välttämättä osaa kaikkia merkkejä; älä kaadu niihin.
@@ -100,18 +135,31 @@ def main(argv: list[str] | None = None, out=None) -> int:
         varasto = Varasto(juuri / TIEDOSTONIMI)
         k = args.komento
         if k == "lisaa":
-            t = varasto.lisaa(" ".join(args.teksti), args.prio, args.tagi)
+            mennessa = jasenna_paiva(args.mennessa, tanaan) if args.mennessa else None
+            t = varasto.lisaa(" ".join(args.teksti), args.prio, args.tagi, paiva=tanaan, mennessa=mennessa)
             varasto.tallenna()
             print(f"Lisätty #{t.id}: {t.teksti}", file=out)
         elif k == "lista":
-            tehtavat = varasto.listaa(args.kaikki, args.tagi)
+            tehtavat = varasto.listaa(args.kaikki, args.tagi, myohassa=args.myohassa, paiva=tanaan)
             if not tehtavat:
-                print("Ei tehtäviä.", file=out)
+                print("Ei myöhässä olevia tehtäviä." if args.myohassa else "Ei tehtäviä.", file=out)
             for t in tehtavat:
-                print(_muotoile(t), file=out)
+                print(_muotoile(t, tanaan), file=out)
+        elif k == "muokkaa":
+            t = varasto.muokkaa(
+                args.id,
+                teksti=" ".join(args.teksti) if args.teksti else None,
+                prioriteetti=args.prio,
+                lisaa_tagit=args.tagi,
+                poista_tagit=args.poista_tagi,
+                mennessa=jasenna_paiva(args.mennessa, tanaan) if args.mennessa else None,
+                poista_mennessa=args.ei_maarapaivaa,
+            )
+            varasto.tallenna()
+            print(f"Muokattu: {_muotoile(t, tanaan).strip()}", file=out)
         elif k in ("valmis", "palauta", "poista"):
             toiminto = {
-                "valmis": (varasto.merkitse_valmiiksi, "Valmis"),
+                "valmis": (lambda i: varasto.merkitse_valmiiksi(i, paiva=tanaan), "Valmis"),
                 "palauta": (varasto.palauta, "Palautettu"),
                 "poista": (varasto.poista, "Poistettu"),
             }[k]
@@ -132,7 +180,7 @@ def main(argv: list[str] | None = None, out=None) -> int:
                     print(f"{l.sijainti}: {l.merkki} {l.teksti}".rstrip(), file=out)
                 print(f"Löytöjä {len(loydot)}.", file=out)
         elif k == "vie":
-            print(_markdown(varasto.listaa(args.kaikki, args.tagi)), file=out)
+            print(_markdown(varasto.listaa(args.kaikki, args.tagi, paiva=tanaan), tanaan), file=out)
     except TodoVirhe as e:
         print(f"Virhe: {e}", file=sys.stderr)
         return 1
