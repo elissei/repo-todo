@@ -13,8 +13,21 @@ Henkilökohtaiset tehtävät ja muistutukset hoitaa erillinen `telegram-avustaja
 
 Toteutus on Python 3.11+ ja pelkkä vakiokirjasto (argparse, json, re, subprocess). Ajonaikaisia riippuvuuksia ei ole. Skannaus käyttää komentoa `git ls-files`, joten `.gitignore`ssa olevat tiedostot ohitetaan. Jos git puuttuu, käydään läpi kaikki tiedostot paitsi esimerkiksi `.venv` ja `node_modules`.
 
-## Asennus (Windows, PowerShell)
+## Asennus
 
+Pelkkä käyttö (vaatii gitin ja Python 3.11+):
+
+```powershell
+pip install git+https://github.com/elissei/repo-todo@v0.1.0
+```
+
+Komento kannattaa asentaa venviin tai `pipx`:llä (`pipx install git+https://github.com/elissei/repo-todo@v0.1.0`), jotta `todo` ei sekoitu muihin samannimisiin komentoihin.
+
+### Kehitys (Windows, PowerShell)
+
+```powershell
+git clone https://github.com/elissei/repo-todo
+```
 ```powershell
 cd repo-todo
 ```
