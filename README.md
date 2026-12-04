@@ -13,6 +13,10 @@ Projektikohtainen todo-lista komentoriville. Tehtävät tallentuvat git-repon ju
 
 Henkilökohtaiset tehtävät ja muistutukset hoitaa erillinen `telegram-avustaja`. Tämä työkalu on pelkästään koodiprojektien tehtäville.
 
+![Animaatio: kolme tehtävää lisätään, listataan, yksi muokataan ja yksi merkitään valmiiksi](docs/demo.svg)
+
+Animaatio on tehty ajamalla oikeat komennot keksityllä datalla (`python scripts/demo_svg.py`).
+
 Toteutus on Python 3.11+ ja pelkkä vakiokirjasto (argparse, json, re, subprocess). Ajonaikaisia riippuvuuksia ei ole. Skannaus käyttää komentoa `git ls-files`, joten `.gitignore`ssa olevat tiedostot ohitetaan. Jos git puuttuu, käydään läpi kaikki tiedostot paitsi esimerkiksi `.venv` ja `node_modules`.
 
 ## Asennus
@@ -151,6 +155,7 @@ src/repo_todo/
   scan.py    TODO/FIXME/HACK/XXX-kommenttien haku
   cli.py     argparse-komennot
 tests/       pytest
+scripts/demo_svg.py  README:n animaatio (docs/demo.svg)
 ```
 
 ## Lisenssi
